@@ -3,9 +3,10 @@
 Design (built for the unseen 72h forward window, not fitted to the dev window):
 
 * Beta core, staged: at the first tradable bar buy the four highest-beta names
-  in the universe (FARTCOIN and WIF at the 25% weight cap, POPCAT and RAY at
-  half cap). That is 75% invested immediately, so a straight rally is not
-  missed, while 25% stays in reserve.
+  in the universe (FARTCOIN and WIF at the 25% weight cap, POPCAT and RAY
+  staged in two tranches to half cap by bar 4). That is 75% invested within
+  the first hours, so a straight rally is not missed, while 25% stays in
+  reserve.
 * Washout rider: the reserve is deployed into the deepest short-term washout
   (6h/12h drop of at least ~2.5%) once the last bar stabilises, topping that
   name up toward the weight cap. Hourly crypto returns mean-revert at the
@@ -35,7 +36,11 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "ven
 import makefun_bars
 
 MEMES = ["FARTCOIN", "POPCAT", "WIF", "RAY"]
-INITIAL = [("FARTCOIN", 2500), ("WIF", 2500), ("POPCAT", 1250), ("RAY", 1250)]  # bps of equity
+# Tranche 1 at bar 0 (62.5% invested); tranche 2 tops POPCAT/RAY up at bar 4,
+# averaging their entry over the first hours instead of one print.
+INITIAL = [("FARTCOIN", 2500), ("WIF", 2500), ("POPCAT", 625), ("RAY", 625)]  # bps of equity
+TRANCHE2_AT = 4
+TRANCHE2 = [("POPCAT", 625), ("RAY", 625)]  # bps of equity
 WASHOUT_DEPTH = -0.025
 STABILISE_1H = -0.002
 ADD_COOLDOWN = 8
@@ -43,7 +48,7 @@ DEPLOY_BY = 18
 REBALANCE_AT = (18, 36, 54)
 BRAKE_DRAWDOWN = 0.15
 REENTER_BREADTH_6H = 0.015
-MIN_TRADE_BPS = 800  # of equity; below this, impact/fees eat the edge
+MIN_TRADE_BPS = 400  # of equity; below this, impact/fees eat the edge
 
 closes = {}          # symbol -> [latest close per batch, or None]
 batch_index = -1     # batches seen so far (0-based)
@@ -133,6 +138,19 @@ def on_batch(state, batch):
 
     age = batch_index - entry_index
 
+    # --- tranche 2: average POPCAT/RAY up to half cap ------------------------
+    if age == TRANCHE2_AT:
+        orders = []
+        cash_left = state.cash
+        for symbol, bps in TRANCHE2:
+            amount = min(cash_left, equity * bps // 10_000, state.weight_room(symbol))
+            if amount >= min_trade:
+                orders.append(buy(symbol, amount, 1000))
+                cash_left -= amount
+                last_buy[symbol] = batch_index
+        if orders:
+            return orders
+
     # --- checkpoint rebalance: trim overweight winners ----------------------
     if age in REBALANCE_AT and state.positions:
         target = equity // 4
@@ -162,12 +180,23 @@ def on_batch(state, batch):
             if depth <= WASHOUT_DEPTH and r1 >= STABILISE_1H:
                 candidates.append((depth, symbol, room))
         if candidates:
+            # Split the reserve across the two deepest washouts (or one, if
+            # only one name dislocated): diversification over a single print.
             candidates.sort()
-            _, symbol, room = candidates[0]
-            amount = min(state.cash, room, equity // 4)
-            if amount >= min_trade:
-                last_buy[symbol] = batch_index
-                return [buy(symbol, amount, 250)]
+            orders = []
+            cash_left = state.cash
+            picks = candidates[:2]
+            for _, symbol, room in picks:
+                # A lone washout gets half the reserve now; the rest stays
+                # for a second dislocation or the deadline deployment.
+                share = cash_left // 2 if cash_left >= 2 * min_trade else cash_left
+                amount = min(share, room, equity // 4)
+                if amount >= min_trade:
+                    orders.append(buy(symbol, amount, 500))
+                    cash_left -= amount
+                    last_buy[symbol] = batch_index
+            if orders:
+                return orders
 
     # --- deadline deployment into relative losers ---------------------------
     if state.cash >= min_trade and age >= DEPLOY_BY:

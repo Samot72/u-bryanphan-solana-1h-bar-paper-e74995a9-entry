@@ -10,9 +10,9 @@ forward window rather than fitted to the dev window.
 
 ## Strategy
 
-- **Beta core, staged (75% invested at bar 0):** FARTCOIN and WIF at the 25%
-  weight cap, POPCAT and RAY at half cap. A straight rally is not missed,
-  while 25% stays in reserve.
+- **Beta core, staged (75% invested by bar 4):** FARTCOIN and WIF at the 25%
+  weight cap, POPCAT and RAY staged in two tranches to half cap. A straight
+  rally is not missed, while 25% stays in reserve.
 - **Washout rider:** the reserve deploys into the deepest short-term washout
   (6h/12h drop of at least ~2.5%) once the last bar stabilises, topping that
   name up toward the weight cap. Hourly returns in this universe mean-revert
@@ -40,8 +40,8 @@ randomness, no network: two runs produce byte-identical action logs.
   drift-neutralised, one third sign-flipped): mean margin over buy-and-hold
   was positive in both, with ~10 trades per window (guardrail: ≥ 8) and
   95th-percentile max drawdown ≈ 16% (guardrail: ≤ 25%).
-- Protocol smoke test over the full 136-bar dev dataset: 6 buy orders
-  (core at bar 0, washout top-ups at bars 9 and 12), deterministic across
+- Protocol smoke test over the full 136-bar dev dataset: 9 buy orders
+  (core at bar 0, tranche 2 at bar 4, washout top-ups at bars 12 and 18), deterministic across
   repeated runs.
 
 ## How to run
